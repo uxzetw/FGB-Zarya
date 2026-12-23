@@ -9,8 +9,8 @@ R = 600000.0
 MU = 3.5316e12
 G0 = 9.80665
 OMEGA = 2 * math.pi / 21549.425
-ISP_SCALE_HEIGHT = 6148.4933191978225  # fit on early powered first-stage intervals
-MONOPROP_KG_PER_UNIT = 4.0  # estimated from zero-main-thrust intervals, rounded
+ISP_SCALE_HEIGHT = 6148.4933191978225 
+MONOPROP_KG_PER_UNIT = 4.0 
 
 MEASURED_FIELDS = ("altitude_m", "orbital_speed_m_s", "mass_kg")
 ASCENT, CIRCULARIZATION, CORRECTION, MODULE_BURN = 1, 2, 3, 4
@@ -36,18 +36,14 @@ def load_flight(log_path: Path):
         for row in rows
     ])
 
-    # First recorded interval contains the launch command. Reconstruct the
-    # one-sided effective thrust at its start from the local mass balance.
     if (thrusts[0] == 0 and thrusts[1] > 0 and
             rows[0]["part_count"] == rows[1]["part_count"]):
         hmid = (measured[0, 0] + measured[1, 0]) / 2
         isp_mid = 330 - 50 * math.exp(-max(0, hmid) / ISP_SCALE_HEIGHT)
         mean_thrust = (measured[0, 2] - measured[1, 2]) * isp_mid * G0 / (times[1] - times[0])
         thrusts[0] = min(thrusts[1], max(0, 2 * mean_thrust - thrusts[1]))
-    # Auxiliary mass losses: separation OR measured monopropellant use.
     dropped_mass = np.zeros(len(rows))
     for index in range(1, len(rows)):
-        # Смена номера ступени сама по себе не означает отделение.
         if int(rows[index]["part_count"]) < int(rows[index - 1]["part_count"]):
             elapsed = times[index] - times[index - 1]
             average_thrust = (thrusts[index - 1] + thrusts[index]) / 2
@@ -55,7 +51,6 @@ def load_flight(log_path: Path):
             mass_loss = measured[index - 1, 2] - measured[index, 2]
             dropped_mass[index] = max(0, mass_loss - burned_mass)
         else:
-            # Do not double count propellant tanks lost at separation.
             used = float(rows[index - 1]["monopropellant"]) - float(rows[index]["monopropellant"])
             dropped_mass[index] = MONOPROP_KG_PER_UNIT * max(0, used)
 
